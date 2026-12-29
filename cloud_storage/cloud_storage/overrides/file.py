@@ -14,6 +14,7 @@ from urllib.parse import quote, unquote
 from urllib.request import urlopen
 import tempfile
 
+import filetype
 import frappe
 from boto3.session import Session
 from botocore.config import Config
@@ -52,19 +53,19 @@ class CloudStorageFile(File):
 
 	def validate(self) -> None:
 		"""
-		HASH: 1cf7d4fa1df024e36362b7fd8eeadd4e9e7ba998
+		HASH: f7df44ed14aa91afd05c17ab7d1cbad5876f6fd7
 		REPO: https://github.com/frappe/frappe
 		PATH: frappe/core/doctype/file/file.py
 		METHOD: validate
 		"""
 		if self.is_folder:
-			if self.file_url:
+			if self.file_url:  # type: ignore
 				frappe.throw(_("A folder cannot have a File URL"))
 			return
 
 		# upstream clears client-supplied hashes for remote files; limit this to external URLs
 		# since cloud storage files (/api/method/retrieve) are "remote" but carry server-set hashes
-		if self.file_url and self.file_url.startswith(("http://", "https://")):
+		if self.file_url and self.file_url.startswith(("http://", "https://")):  # type: ignore
 			self.content_hash = None
 
 		if not self.flags.associating_files:
@@ -75,6 +76,8 @@ class CloudStorageFile(File):
 
 		# must run before handle_is_private_changed, which legitimately rewrites file_url
 		if not self.is_new() and self.has_value_changed("file_url"):
+			self.file_url = unquote(self.file_url) if self.file_url else ""  # type: ignore
+			self.normalize_file_url()
 			self.validate_private_file_access()
 
 		if not self.is_remote_file:
@@ -252,6 +255,8 @@ class CloudStorageFile(File):
 					"file_association",
 					add_child_file_association(attached_to_doctype, attached_to_name),
 				)
+			# saving runs validate(), which would call associate_files() again and recurse
+			existing_file.flags.associating_files = True
 			existing_file.save()
 		else:
 			if self.file_association:
@@ -320,7 +325,7 @@ class CloudStorageFile(File):
 	@frappe.whitelist()
 	def get_content(self, encodings=None) -> bytes | str:
 		"""
-		HASH: 1cf7d4fa1df024e36362b7fd8eeadd4e9e7ba998
+		HASH: f7df44ed14aa91afd05c17ab7d1cbad5876f6fd7
 		REPO: https://github.com/frappe/frappe
 		PATH: frappe/core/doctype/file/file.py
 		METHOD: get_content
@@ -355,7 +360,9 @@ class CloudStorageFile(File):
 				encodings = FILE_ENCODING_OPTIONS
 			with open(file_path, mode="rb") as f:
 				self._content = f.read()
-				if not self._content.startswith(OLE_FILE_SIGNATURE):
+				# Only decode if not a binary file
+				kind = filetype.guess(self._content)
+				if not kind and not self._content.startswith(OLE_FILE_SIGNATURE):
 					for encoding in encodings:
 						try:
 							self._content = self._content.decode(encoding)
