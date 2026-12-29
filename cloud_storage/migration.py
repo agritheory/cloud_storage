@@ -12,6 +12,7 @@ from frappe.utils import cint, get_site_path, now_datetime
 from cloud_storage.cloud_storage.overrides.file import (
 	get_cloud_storage_client,
 	get_file_path,
+	upload_file,
 	validate_config,
 	write_file,
 )
@@ -145,6 +146,20 @@ def migrate_files(
 					file_doc.content_type = content_type or "application/octet-stream"
 
 					new_file = write_file(file_doc)
+					if new_file.name != file_doc.name:
+						# write_file matched this content to another File and uploaded nothing for
+						# this record: point it at that object, or upload its own bytes if that
+						# File is not in cloud storage yet
+						if new_file.s3_key:
+							frappe.db.set_value(
+								"File",
+								file_doc.name,
+								{"file_url": new_file.file_url, "s3_key": new_file.s3_key},
+								update_modified=False,
+							)
+							new_file = frappe.get_doc("File", file_doc.name)
+						else:
+							new_file = upload_file(file_doc)
 					new_file.reload()
 					new_file.save()
 					frappe.db.commit()

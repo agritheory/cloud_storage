@@ -252,6 +252,8 @@ class CloudStorageFile(File):
 					"file_association",
 					add_child_file_association(attached_to_doctype, attached_to_name),
 				)
+			# saving runs validate(), which would call associate_files() again and recurse
+			existing_file.flags.associating_files = True
 			existing_file.save()
 		else:
 			if self.file_association:
