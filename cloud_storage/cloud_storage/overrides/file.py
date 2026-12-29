@@ -59,13 +59,13 @@ class CloudStorageFile(File):
 		METHOD: validate
 		"""
 		if self.is_folder:
-			if self.file_url:
+			if self.file_url:  # type: ignore
 				frappe.throw(_("A folder cannot have a File URL"))
 			return
 
 		# upstream clears client-supplied hashes for remote files; limit this to external URLs
 		# since cloud storage files (/api/method/retrieve) are "remote" but carry server-set hashes
-		if self.file_url and self.file_url.startswith(("http://", "https://")):
+		if self.file_url and self.file_url.startswith(("http://", "https://")):  # type: ignore
 			self.content_hash = None
 
 		if not self.flags.associating_files:
@@ -76,7 +76,7 @@ class CloudStorageFile(File):
 
 		# must run before handle_is_private_changed, which legitimately rewrites file_url
 		if not self.is_new() and self.has_value_changed("file_url"):
-			self.file_url = unquote(self.file_url) if self.file_url else ""
+			self.file_url = unquote(self.file_url) if self.file_url else ""  # type: ignore
 			self.normalize_file_url()
 			self.validate_private_file_access()
 
